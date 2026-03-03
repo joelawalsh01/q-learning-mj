@@ -1,0 +1,18 @@
+{
+  "mean_reward": 7.98,
+  "std_reward": 2.7054759285567487,
+  "mean_steps": 13.02,
+  "std_steps": 2.7054759285567487,
+  "success_rate": 1.0,
+  "eval_episodes": 100,
+  "hyperparams": {
+    "alpha": 0.1,
+    "gamma": 0.99,
+    "epsilon": 1.0,
+    "epsilon_decay": 0.9995,
+    "epsilon_min": 0.01,
+    "n_episodes": 10000,
+    "eval_episodes": 100,
+    "seed": 42
+  }
+}

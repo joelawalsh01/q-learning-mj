@@ -2,8 +2,6 @@
 __pycache__/
 *.pyc
 .DS_Store
-results/
-report/report.pdf
 report/report.aux
 report/report.log
 report/report.out
