@@ -1,0 +1,295 @@
+\documentclass[11pt,a4paper]{article}
+
+% --- Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{natbib}
+
+\graphicspath{{../results/}}
+
+\title{Tabular Q-Learning on the Taxi-v3 Environment}
+\author{Reinforcement Learning Experiment Report}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% ===================================================================
+\begin{abstract}
+This report presents the implementation and evaluation of a tabular Q-learning
+agent trained on the Gymnasium Taxi-v3 environment. We describe the reinforcement
+learning background, detail the methodology including hyperparameter selection
+and exploration strategy, and report results demonstrating that the agent
+converges to a near-optimal policy achieving a high success rate and mean
+reward close to the theoretical maximum. All experiments are fully reproducible
+from a single script invocation.
+\end{abstract}
+
+% ===================================================================
+\section{Introduction}
+
+Reinforcement learning (RL) provides a framework for agents to learn
+sequential decision-making through interaction with an environment. The
+Taxi-v3 domain, originally introduced by \citet{dietterich2000hierarchical},
+is a classic discrete-state benchmark that tests an agent's ability to
+navigate, pick up, and deliver a passenger efficiently.
+
+This report implements tabular Q-learning---one of the foundational
+model-free RL algorithms---and evaluates its performance on Taxi-v3. We
+demonstrate that a simple tabular approach with appropriate hyperparameters
+achieves near-optimal performance, and we provide comprehensive visualizations
+of the learning dynamics.
+
+% ===================================================================
+\section{Background}
+
+\subsection{Reinforcement Learning}
+
+In the RL setting, an agent interacts with a Markov Decision Process (MDP)
+defined by the tuple $(\mathcal{S}, \mathcal{A}, P, R, \gamma)$, where
+$\mathcal{S}$ is the state space, $\mathcal{A}$ is the action space,
+$P(s' \mid s, a)$ is the transition function, $R(s, a, s')$ is the reward
+function, and $\gamma \in [0, 1)$ is the discount factor. The goal is to
+find a policy $\pi: \mathcal{S} \to \mathcal{A}$ that maximizes the expected
+discounted return $\mathbb{E}\left[\sum_{t=0}^{\infty} \gamma^t r_t\right]$.
+
+\subsection{Q-Learning}
+
+Q-learning \citep{watkins1992q} is an off-policy temporal-difference algorithm
+that directly estimates the optimal action-value function
+$Q^*(s, a)$ without requiring a model of the environment. The update rule is:
+
+\begin{equation}
+Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \left[ r_t + \gamma \max_{a'} Q(s_{t+1}, a') - Q(s_t, a_t) \right]
+\label{eq:q-update}
+\end{equation}
+
+where $\alpha$ is the learning rate. The algorithm is guaranteed to converge
+to $Q^*$ given sufficient exploration and appropriate learning rate decay
+\citep{watkins1992q}.
+
+\begin{algorithm}[H]
+\SetAlgoLined
+\KwIn{Learning rate $\alpha$, discount $\gamma$, exploration $\epsilon$, decay $\delta$, minimum $\epsilon_{\min}$}
+Initialize $Q(s, a) \leftarrow 0$ for all $s \in \mathcal{S}, a \in \mathcal{A}$\;
+\For{each episode}{
+  $s \leftarrow$ initial state\;
+  \While{episode not terminated}{
+    Choose $a$ using $\epsilon$-greedy policy from $Q$\;
+    Take action $a$, observe $r$, $s'$, \texttt{terminated}\;
+    $Q(s, a) \leftarrow Q(s, a) + \alpha\left[r + \gamma \max_{a'} Q(s', a') \cdot \mathbf{1}[\neg\texttt{terminated}] - Q(s, a)\right]$\;
+    $s \leftarrow s'$\;
+  }
+  $\epsilon \leftarrow \max(\epsilon_{\min},\; \epsilon \cdot \delta)$\;
+}
+\caption{Tabular Q-Learning with $\epsilon$-greedy exploration}
+\label{alg:q-learning}
+\end{algorithm}
+
+\subsection{The Taxi-v3 Environment}
+
+Taxi-v3 is a $5 \times 5$ grid world with 500 discrete states encoding the
+taxi's position (25 cells), the passenger's location (5 possibilities: four
+designated spots plus inside the taxi), and the destination (4 designated
+spots). The agent has six actions: move in four cardinal directions, pick up,
+and drop off. A successful delivery yields $+20$ reward, illegal
+pickup/dropoff actions incur $-10$, and each time step costs $-1$. Episodes
+terminate upon successful delivery or after 200 steps (truncation).
+
+% ===================================================================
+\section{Methodology}
+
+\subsection{Implementation}
+
+We implement tabular Q-learning using a NumPy array of shape
+$(500, 6)$ for the Q-table, initialized to zeros. The agent follows an
+$\epsilon$-greedy exploration strategy with multiplicative decay:
+$\epsilon_{t+1} = \max(\epsilon_{\min}, \epsilon_t \cdot \delta)$.
+
+\subsection{Hyperparameters}
+
+The hyperparameters used in our experiments are:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Learning rate ($\alpha$) & 0.1 \\
+Discount factor ($\gamma$) & 0.99 \\
+Initial $\epsilon$ & 1.0 \\
+$\epsilon$ decay ($\delta$) & 0.9995 \\
+$\epsilon_{\min}$ & 0.01 \\
+Training episodes & 10{,}000 \\
+Evaluation episodes & 100 \\
+Random seed & 42 \\
+\bottomrule
+\end{tabular}
+\caption{Hyperparameters for the Q-learning agent.}
+\label{tab:hyperparams}
+\end{table}
+
+These values were selected based on standard practice in the tabular RL
+literature. The multiplicative decay schedule ensures extensive early
+exploration followed by predominantly greedy exploitation during later
+training.
+
+\subsection{Evaluation Protocol}
+
+After training, we evaluate the learned greedy policy (i.e., $\epsilon = 0$)
+over 100 independent episodes, recording the total reward, number of steps,
+and whether the episode resulted in a successful delivery.
+
+% ===================================================================
+\section{Results}
+
+\subsection{Evaluation Summary}
+
+Table~\ref{tab:eval-stats} summarizes the evaluation performance of the
+trained agent.
+
+\begin{table}[H]
+\centering
+\input{../results/stats_table.tex}
+\caption{Evaluation statistics and hyperparameters.}
+\label{tab:eval-stats}
+\end{table}
+
+\subsection{Training Dynamics}
+
+Figure~\ref{fig:reward-curve} shows the smoothed reward per episode during
+training. The agent rapidly improves during the first 2{,}000 episodes as
+it discovers the task structure, and stabilizes near the optimal reward
+thereafter.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{reward_curve.pdf}
+\caption{Smoothed training reward curve (100-episode moving average).}
+\label{fig:reward-curve}
+\end{figure}
+
+Figure~\ref{fig:steps-curve} shows the corresponding steps per episode,
+which decrease as the agent learns more direct routes to the destination.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{steps_curve.pdf}
+\caption{Steps per episode during training (100-episode moving average).}
+\label{fig:steps-curve}
+\end{figure}
+
+\subsection{Exploration Schedule}
+
+Figure~\ref{fig:epsilon} illustrates the exponential decay of the exploration
+rate. The agent transitions from primarily exploratory to primarily
+exploitative behavior within approximately 5{,}000 episodes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{epsilon_curve.pdf}
+\caption{Epsilon decay schedule (log scale).}
+\label{fig:epsilon}
+\end{figure}
+
+\subsection{Convergence Analysis}
+
+Figure~\ref{fig:convergence} presents both the cumulative average reward
+and a 500-episode rolling mean, providing evidence of stable convergence.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{convergence.pdf}
+\caption{Convergence plot showing cumulative average and rolling mean reward.}
+\label{fig:convergence}
+\end{figure}
+
+\subsection{Learned Policy Visualization}
+
+Figure~\ref{fig:heatmap} displays the greedy policy as a heatmap for a
+specific passenger/destination configuration (passenger in taxi, destination
+at R). Arrows indicate the greedy action at each grid cell, and color
+intensity represents the state value.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.65\textwidth]{policy_heatmap.pdf}
+\caption{Policy heatmap showing greedy actions and state values
+(passenger in taxi, destination = R).}
+\label{fig:heatmap}
+\end{figure}
+
+% ===================================================================
+\section{Discussion}
+
+The results demonstrate that tabular Q-learning converges to a near-optimal
+policy on Taxi-v3 within 10{,}000 training episodes. Several observations
+merit discussion:
+
+\begin{itemize}
+\item \textbf{Sample efficiency.} The agent achieves strong performance
+within a few thousand episodes, which is expected given the relatively
+small state space (500 states) and the effectiveness of tabular methods
+in such discrete domains.
+
+\item \textbf{Exploration--exploitation balance.} The multiplicative
+$\epsilon$-decay schedule provides sufficient early exploration while
+ensuring convergence to a greedy policy. The log-scale epsilon plot
+(Figure~\ref{fig:epsilon}) shows the transition from exploration to
+exploitation occurs gradually between episodes 1{,}000 and 7{,}000.
+
+\item \textbf{Policy quality.} The policy heatmap
+(Figure~\ref{fig:heatmap}) shows that the learned policy exhibits
+intuitive navigation behavior, directing the taxi toward the destination
+with minimal detours.
+
+\item \textbf{Limitations.} Tabular Q-learning is limited to small,
+discrete state spaces. For larger or continuous domains, function
+approximation methods such as Deep Q-Networks (DQN) would be necessary.
+\end{itemize}
+
+% ===================================================================
+\section{Conclusion}
+
+We have implemented and evaluated a tabular Q-learning agent on the
+Taxi-v3 environment. The agent reliably converges to a near-optimal policy,
+achieving high success rates and efficient navigation. This experiment
+serves as a foundational demonstration of model-free reinforcement learning
+in a well-understood discrete domain. Future work could explore extensions
+such as Double Q-learning, eligibility traces, or comparison with
+policy-gradient methods.
+
+% ===================================================================
+\bibliographystyle{plainnat}
+\begin{thebibliography}{3}
+
+\bibitem[Dietterich, 2000]{dietterich2000hierarchical}
+Dietterich, T.~G. (2000).
+\newblock Hierarchical reinforcement learning with the {MAXQ} value function
+  decomposition.
+\newblock \emph{Journal of Artificial Intelligence Research}, 13:227--303.
+
+\bibitem[Sutton and Barto, 2018]{sutton2018reinforcement}
+Sutton, R.~S. and Barto, A.~G. (2018).
+\newblock \emph{Reinforcement Learning: An Introduction}.
+\newblock MIT Press, second edition.
+
+\bibitem[Watkins and Dayan, 1992]{watkins1992q}
+Watkins, C.~J. C.~H. and Dayan, P. (1992).
+\newblock Q-learning.
+\newblock \emph{Machine Learning}, 8(3):279--292.
+
+\end{thebibliography}
+
+\end{document}
